@@ -96,10 +96,17 @@ class ReportsRouteTests(unittest.TestCase):
             },
             "sources": {"gsc": {"site_url": "https://example.com/"}},
             "kpis": [{"key": "gsc_clicks", "value": 10, "previous_value": 18, "change": -44.4, "trend": "down"}],
-            "tables": {"google_sheets": {
-                "columns": ["Keyword", "Position", "WoW"],
-                "rows": [{"Keyword": "Priority term", "Position": 3, "WoW": 2}],
-            }},
+            "charts": {
+                "gsc_daily": {"labels": ["2026-10-26"], "datasets": [{"label": "clicks", "data": [0]}]},
+                "ga4_daily": {"labels": ["2026-10-26"], "datasets": [{"label": "totalUsers", "data": [4]}]},
+            },
+            "tables": {
+                "google_sheets": {
+                    "columns": ["Keyword", "Position", "WoW"],
+                    "rows": [{"Keyword": "Priority term", "Position": 3, "WoW": 2}],
+                },
+                "gsc_daily": {"columns": ["date", "clicks"], "rows": [{"date": "2026-10-26", "clicks": 0}]},
+            },
         }
         compared = generate_analytics_pdf(dashboard, "weekly", "Test Client", next_plans=["Review priority pages"],
                                           google_cloud_console_key="test-key")
@@ -108,7 +115,7 @@ class ReportsRouteTests(unittest.TestCase):
 
         for label in (
             b"Weekly SEO Report", b"Whole week in 30 seconds", b"26 Oct 2026 - 01 Nov 2026", b"Daily search clicks",
-            b"Targeted Keyword Positioning", b"Daily source data", b"Daily GA4 users", b"Daily GA4 page views",
+            b"Targeted Keyword Positioning", b"Daily source data", b"Daily GA4 users",
         ):
             self.assertIn(label, compared)
             self.assertIn(label, current)
@@ -116,7 +123,10 @@ class ReportsRouteTests(unittest.TestCase):
             self.assertIn(label, compared)
             self.assertNotIn(label, current)
         self.assertIn(b"Review priority pages", compared)
-        self.assertEqual(len(re.findall(rb"/Type /Page\b", current)), 3)
+        for pdf in (compared, current):
+            self.assertNotIn(b"Daily GA4 page views", pdf)
+            self.assertNotIn(b"No daily data available", pdf)
+            self.assertEqual(len(re.findall(rb"/Type /Page\b", pdf)), 2)
         self.assertEqual(sorted(call.kwargs["strategy"] for call in audit.call_args_list),
                          ["desktop", "desktop", "mobile", "mobile"])
         self.assertTrue(all(call.kwargs["api_key"] == "test-key" for call in audit.call_args_list))
@@ -137,8 +147,9 @@ class ReportsRouteTests(unittest.TestCase):
                 self.assertNotIn(b"View all keywords", pdf)
                 self.assertNotIn(b"No planned activities", pdf)
                 self.assertNotIn(plan_title, pdf)
-                self.assertIn(b"PageSpeed Insights", pdf)
-                self.assertIn(b"Daily source data", pdf)
+                self.assertNotIn(b"PageSpeed Insights", pdf)
+                self.assertNotIn(b"Daily source data", pdf)
+                self.assertEqual(len(re.findall(rb"/Type /Page\b", pdf)), 1)
 
     def test_monthly_and_weekly_routes_return_database_backed_pdfs(self):
         secret = "test-secret-that-is-at-least-32-bytes"
@@ -209,7 +220,7 @@ class ReportsRouteTests(unittest.TestCase):
                         self.assertEqual(response.status_code, 200)
                         self.assertEqual(response.headers["content-type"], "application/pdf")
                         self.assertTrue(response.content.startswith(b"%PDF-"))
-                        self.assertEqual(len(re.findall(rb"/Type /Page\b", response.content)), 6 if period == "monthly" else 4)
+                        self.assertEqual(len(re.findall(rb"/Type /Page\b", response.content)), 1)
                         self.assertIn(
                             f"seo-report-{period}-2026-10-01-2026-10-31.pdf",
                             response.headers["content-disposition"],
@@ -289,4 +300,4 @@ class ReportsRouteTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.content.startswith(b"%PDF-"))
-        self.assertEqual(len(re.findall(rb"/Type /Page\b", response.content)), 4)
+        self.assertEqual(len(re.findall(rb"/Type /Page\b", response.content)), 1)
