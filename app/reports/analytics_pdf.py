@@ -438,13 +438,11 @@ class _PeriodReport:
         if featured:
             top += 58 + _GAP
 
-        summary = self.period_summary(plans if self.weekly else (), audits)
+        summary = self.period_summary(audits)
         if improvements or declines:
             summary += (("Period changes", f"{len(improvements)} metrics improved and {len(declines)} declined."),)
         if not summary:
-            if not self.weekly:
-                top = self.planning(plans, top)
-            return 0, top
+            return 0, self.planning(plans, top)
         label_width = 118
         detail_x = _MARGIN + label_width + 15
         detail_width = _WIDTH - label_width - 23
@@ -462,8 +460,7 @@ class _PeriodReport:
             detail.drawOn(self.canvas, detail_x, _PAGE_HEIGHT - top - 4 - detail.height)
             top += height + 4
         top += _GAP
-        if not self.weekly:
-            top = self.planning(plans, top)
+        top = self.planning(plans, top)
 
         featured_signals = []
         for signal in improvements[:3]:
@@ -485,7 +482,7 @@ class _PeriodReport:
             top += detail.height + 10
         return len(featured_signals), top
 
-    def period_summary(self, plans, audits):
+    def period_summary(self, audits):
         def totals(fields):
             values = [(title, _metric(key, self.kpis.get(key, {}).get("value"))) for key, title in fields]
             return ", ".join(f"{title}: {value}" for title, value in values if value != _MISSING)
@@ -524,9 +521,6 @@ class _PeriodReport:
             summary.append(("Rankings and keywords", " ".join(rankings)))
         if speed:
             summary.append(("PageSpeed scores", " / ".join(speed)))
-        if plans:
-            activity = "activity" if len(plans) == 1 else "activities"
-            summary.append((f"Next {self.period_unit}", f"{len(plans)} planned {activity}. First: {plans[0]}"))
         return tuple(summary)
 
     def performance(self, signals, top):
@@ -866,8 +860,6 @@ def generate_analytics_pdf(
     top = report.audience(top)
     top = report.rankings(top)
     top = report.page_speed(audits, top)
-    if report.weekly:
-        top = report.planning(plans, top)
     report.appendix(top)
     report.finish()
     return output.getvalue()

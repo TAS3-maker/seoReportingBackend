@@ -127,6 +127,9 @@ class ReportsRouteTests(unittest.TestCase):
             self.assertIn(label, compared)
             self.assertNotIn(label, current)
         self.assertIn(b"Review priority pages", compared)
+        self.assertLess(compared.index(b"Whole week in 30 seconds"), compared.index(b"Next Week Plan"))
+        self.assertLess(compared.index(b"Next Week Plan"), compared.index(b"Weekly performance"))
+        self.assertEqual(compared.count(b"Review priority pages"), 1)
         for pdf in (compared, current):
             self.assertNotIn(b"Daily GA4 page views", pdf)
             self.assertNotIn(b"No daily data available", pdf)
