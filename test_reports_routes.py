@@ -66,7 +66,8 @@ class ReportsRouteTests(unittest.TestCase):
                 {"metric": "gsc_ctr", "meaning": "Unsupported cause inserted here."},
             ]}),
         }]}]}
-        compared = generate_analytics_pdf(dashboard, "monthly", "Test Client", comparison=False, openai_api_key="test-key")
+        compared = generate_analytics_pdf(dashboard, "monthly", "Test Client", comparison=False,
+                                          openai_api_key="test-key", next_plans=["Review priority pages"])
         current = generate_analytics_pdf(dashboard, "monthly", "Test Client", comparison=True, openai_api_key="test-key")
 
         for label in (
@@ -78,6 +79,9 @@ class ReportsRouteTests(unittest.TestCase):
                 self.assertNotIn(label, current)
         self.assertIn(b"Priority term", compared)
         self.assertIn(b"Priority term", current)
+        self.assertLess(compared.index(b"Whole month in 30 seconds"), compared.index(b"Next Month Plan"))
+        self.assertLess(compared.index(b"Next Month Plan"), compared.index(b"Positive signals"))
+        self.assertEqual(compared.count(b"Review priority pages"), 1)
         self.assertIn(b"Declined from 8.26% to 2.30%", compared)
         self.assertEqual(compared.count(b"Next step: Review titles and descriptions"), 1)
         self.assertIn(b"1.57%", compared)

@@ -438,10 +438,12 @@ class _PeriodReport:
         if featured:
             top += 58 + _GAP
 
-        summary = self.period_summary(plans, audits)
+        summary = self.period_summary(plans if self.weekly else (), audits)
         if improvements or declines:
             summary += (("Period changes", f"{len(improvements)} metrics improved and {len(declines)} declined."),)
         if not summary:
+            if not self.weekly:
+                top = self.planning(plans, top)
             return 0, top
         label_width = 118
         detail_x = _MARGIN + label_width + 15
@@ -460,6 +462,8 @@ class _PeriodReport:
             detail.drawOn(self.canvas, detail_x, _PAGE_HEIGHT - top - 4 - detail.height)
             top += height + 4
         top += _GAP
+        if not self.weekly:
+            top = self.planning(plans, top)
 
         featured_signals = []
         for signal in improvements[:3]:
@@ -862,7 +866,8 @@ def generate_analytics_pdf(
     top = report.audience(top)
     top = report.rankings(top)
     top = report.page_speed(audits, top)
-    top = report.planning(plans, top)
+    if report.weekly:
+        top = report.planning(plans, top)
     report.appendix(top)
     report.finish()
     return output.getvalue()
