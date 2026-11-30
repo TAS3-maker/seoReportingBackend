@@ -17,29 +17,27 @@ from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import Paragraph, Table, TableStyle
 
 from app.reports.formatting import report_number, report_position
-from app.reports.insights import DECLINE_NEXT_STEPS, report_signals
+from app.reports.insights import report_signals
 from app.reports.pagespeed import pagespeed_audit
 
 _PAGE_WIDTH, _PAGE_HEIGHT = A4
-_MARGIN = 36
+_MARGIN = 29
 _WIDTH = _PAGE_WIDTH - 2 * _MARGIN
 _GAP = 12
 _HALF = (_WIDTH - _GAP) / 2
 _THIRD = (_WIDTH - 2 * _GAP) / 3
 _BOTTOM = 789
-_NAVY = HexColor("#10283F")
-_INK = HexColor("#183249")
-_MUTED = HexColor("#4B6577")
-_TEAL = HexColor("#087A70")
-_AQUA = HexColor("#53CABC")
-_PAPER = HexColor("#F1F6F8")
-_GRID = HexColor("#D7E4EA")
-_STRIPE = HexColor("#EAF1F5")
-_NOTE = HexColor("#E8EFF6")
-_GREEN = HexColor("#DFF3EA")
-_INSIGHT_GREEN = HexColor("#086345")
-_SLATE_BLUE = HexColor("#38546E")
-_BLUE = HexColor("#365E9D")
+_NAVY = HexColor("#0F273F")
+_INK = _NAVY
+_MUTED = HexColor("#404F60")
+_ORANGE = HexColor("#DF521C")
+_PAPER = HexColor("#FFFAF8")
+_GRID = HexColor("#E5DDDA")
+_STRIPE = HexColor("#F0F9FF")
+_UP = HexColor("#387A23")
+_METRIC_TINTS = (HexColor("#FCF7F2"), HexColor("#F2F8FF"), HexColor("#FDF2F7"))
+_CHANNEL_COLORS = tuple(map(HexColor, ("#895BF1", "#FFB639", "#207FFD", "#DA58EE", "#009E8A", "#677C92")))
+_BODY_TOP = 150
 _FONT = "Helvetica"
 _BOLD = "Helvetica-Bold"
 _MISSING = "-"
@@ -86,7 +84,7 @@ def _metric(key, value):
         return report_position(value)
     if _number(value):
         if key in ("gsc_ctr", "ctr_percent"):
-            return f"{value:.2f}%" if key == "gsc_ctr" else f"{report_number(value)}%"
+            return f"{value:.2f}%"
         return report_number(value)
     if key == "date" and (day := _date(value)):
         return day.strftime("%d %b")
@@ -102,10 +100,10 @@ def _change(kpi):
     magnitude = report_number(abs(value))
     improved = kpi.get("trend") == "up"
     if kpi.get("change_unit") == "positions":
-        return f"{magnitude} positions {'better' if improved else 'worse'}", _TEAL if improved else _SLATE_BLUE
+        return f"{magnitude} positions {'better' if improved else 'worse'}", _UP if improved else _NAVY
     percentage_points = kpi.get("change_unit") == "percentage_points"
     amount = f"{abs(value):.2f} pp" if percentage_points else f"{magnitude}%"
-    return f"{'Up' if value > 0 else 'Down'} {amount}", _TEAL if improved else _SLATE_BLUE
+    return f"{'Up' if value > 0 else 'Down'} {amount}", _UP if improved else _NAVY
 
 
 def _signal_detail(signal):
@@ -174,7 +172,7 @@ class _PeriodReport:
         item.drawOn(self.canvas, x, _PAGE_HEIGHT - top - height)
         return height
 
-    def box(self, x, top, width, height, color=white, *, radius=8, border=False):
+    def box(self, x, top, width, height, color=white, *, radius=4, border=False):
         self.canvas.setFillColor(color)
         self.canvas.setStrokeColor(_GRID)
         self.canvas.setLineWidth(0.6)
@@ -193,39 +191,39 @@ class _PeriodReport:
         self.section = (section, title, subtitle)
         self.canvas.setFillColor(_PAPER)
         self.canvas.rect(0, 0, _PAGE_WIDTH, _PAGE_HEIGHT, fill=1, stroke=0)
-        self.text("SEO REPORT", _MARGIN, 33, size=12, bold=True, color=_TEAL)
-        label = f"{self.client_name} / {self.period_label}".upper()
-        while stringWidth(label, _BOLD, 7.4) > _WIDTH - 105:
+        label = (self.site or self.client_name).upper()[:120]
+        while stringWidth(label, _BOLD, 9) > _WIDTH:
             label = label[:-5].rstrip() + "..."
-        self.canvas.setFont(_BOLD, 7.4)
-        self.canvas.setFillColor(_MUTED)
-        self.canvas.drawRightString(_PAGE_WIDTH - _MARGIN, _PAGE_HEIGHT - 43, label)
-        self.line(_MARGIN, 62, _PAGE_WIDTH - _MARGIN)
+        self.text(label, _MARGIN, 19, size=9, bold=True)
+        self.line(_MARGIN, 36, _PAGE_WIDTH - _MARGIN)
         if title:
-            self.text(section, _MARGIN, 82, size=9, bold=True, color=_TEAL)
-            height = self.text(title, _MARGIN, 102, size=28, bold=True, color=_NAVY)
-            self.text(subtitle, _MARGIN, 110 + height, size=10, color=_MUTED)
+            self.line(_MARGIN, 74, _MARGIN + 7, _ORANGE)
+            self.text(section, _MARGIN + 10, 69, size=8, bold=True)
+            height = self.text(title, _MARGIN, 86, size=24, bold=True)
+            self.text(subtitle, _MARGIN, 90 + height, size=8.5, color=_MUTED)
 
     def finish(self):
         self.pages.append(dict(self.canvas.__dict__))
         for number, state in enumerate(self.pages, 1):
             self.canvas.__dict__.update(state)
-            self.line(_MARGIN, 800, _PAGE_WIDTH - _MARGIN)
+            self.line(_MARGIN, 798, _PAGE_WIDTH - _MARGIN, _MUTED)
             self.text(f"{self.report_title.upper()} / {self.period_label.upper()}", _MARGIN, 808,
-                      size=7.4, bold=True, color=_MUTED)
-            self.canvas.setFillColor(_MUTED)
-            self.canvas.setFont(_BOLD, 7.4)
+                      size=9, bold=True)
+            self.canvas.setFillColor(_NAVY)
+            self.canvas.setFont(_BOLD, 9)
             self.canvas.drawRightString(_PAGE_WIDTH - _MARGIN, _PAGE_HEIGHT - 816,
                                         f"{number:02d} / {len(self.pages):02d}")
             self.canvas.showPage()
         self.canvas.save()
 
-    def note(self, title, detail, x, top, width=_WIDTH, minimum=55, color=_NOTE, *, text_color=None):
+    def note(self, title, detail, x, top, width=_WIDTH, minimum=42, color=white, *, text_color=None, accent=None):
         heading = self.paragraph(title, size=9.5, bold=True, color=text_color or _INK)
         body = self.paragraph(detail, size=9, color=text_color or _MUTED)
         heights = [item.wrap(width - 24, _PAGE_HEIGHT)[1] for item in (heading, body)]
         height = max(minimum, 25 + sum(heights))
-        self.box(x, top, width, height, color)
+        self.box(x, top, width, height, color, radius=2)
+        if accent:
+            self.box(x, top, 2, height, accent, radius=1)
         heading.drawOn(self.canvas, x + 12, _PAGE_HEIGHT - top - 10 - heights[0])
         body.drawOn(self.canvas, x + 12, _PAGE_HEIGHT - top - 14 - sum(heights))
         return top + height
@@ -236,14 +234,13 @@ class _PeriodReport:
                        if series.get("label") == metric), [])
         return list(zip(chart.get("labels", []), values))
 
-    def chart(self, title, series, x, top, width, height, *, color=_TEAL,
-              bars=False, dots=False, reference=None, subtitle=None):
-        self.box(x, top, width, height, border=True)
+    def chart(self, title, series, x, top, width, height, *, color=_NAVY,
+              reference=None, panel=True):
+        if panel:
+            self.box(x, top, width, height, border=True)
         self.text(title, x + 12, top + 10, width - 24, size=11, bold=True)
-        if subtitle:
-            self.text(subtitle, x + 12, top + 26, width - 24, size=8, color=_MUTED)
         left, right = x + 30, x + width - 18
-        upper, lower = top + (50 if subtitle else 33), top + height - (38 if reference is not None else 22)
+        upper, lower = top + 33, top + height - (38 if reference is not None else 22)
         values = [value for _, value in series if _number(value)]
         if not values:
             self.text("No daily data available", x + 12, (upper + lower) / 2, width - 24, color=_MUTED)
@@ -266,35 +263,20 @@ class _PeriodReport:
             self.canvas.restoreState()
             self.text(f"Dashed: previous period average, {reference:.1f} per day",
                       x + 12, top + height - 16, width - 24, size=7.5, color=_MUTED)
-        previous = None
         for i, (label, value) in enumerate(series):
-            fraction = (i + 0.5) / len(series) if bars else i / max(1, len(series) - 1)
+            fraction = (i + 0.5) / len(series)
             px = left + (right - left) * fraction
-            if bars or i in (0, len(series) - 1):
+            if len(series) <= 7 or i in (0, len(series) - 1):
                 day = _date(label)
                 self.canvas.setFillColor(_MUTED)
                 self.canvas.setFont(_FONT, 7)
                 self.canvas.drawCentredString(px, _PAGE_HEIGHT - lower - 12,
                                               f"{day.day} {day:%b}" if day else str(label))
-            if not _number(value):
-                previous = None
-                continue
-            py = _PAGE_HEIGHT - lower + (lower - upper) * value / maximum
-            self.canvas.setStrokeColor(color)
-            self.canvas.setFillColor(color)
-            self.canvas.setLineWidth(1.05)
-            if bars:
+            if _number(value) and value > 0:
                 w = min(30, (right - left) / len(series) * 0.66)
-                self.canvas.roundRect(px - w / 2, _PAGE_HEIGHT - lower, w,
-                                      max(1, py - (_PAGE_HEIGHT - lower)), 2, stroke=0, fill=1)
-                self.canvas.setFillColor(_INK)
-                self.canvas.setFont(_BOLD, 8)
-                self.canvas.drawCentredString(px, py + 5, report_number(value))
-            elif dots or len(values) == 1:
-                self.canvas.circle(px, py, 1.6, stroke=0, fill=1)
-            elif previous:
-                self.canvas.line(*previous, px, py)
-            previous = (px, py)
+                self.canvas.setFillColor(color)
+                self.canvas.rect(px - w / 2, _PAGE_HEIGHT - lower, w,
+                                 (lower - upper) * value / maximum, stroke=0, fill=1)
 
     def table(self, labels, rows, width, *, weights=None, compact=False):
         header = [self.paragraph(value, size=8, bold=True, color=white) for value in labels]
@@ -309,6 +291,7 @@ class _PeriodReport:
         table.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), _NAVY),
             ("ROWBACKGROUNDS", (0, 1), (-1, -1), [white, _STRIPE]),
+            ("LINEBELOW", (0, -1), (-1, -1), 0.4, _GRID),
             ("TOPPADDING", (0, 0), (-1, -1), padding),
             ("BOTTOMPADDING", (0, 0), (-1, -1), padding),
             ("LEFTPADDING", (0, 0), (-1, -1), 7),
@@ -346,7 +329,7 @@ class _PeriodReport:
     def table_section(self, title, table, top, description=None, *, link=None):
         if top > 695:
             self.page(*self.section)
-            top = 176
+            top = _BODY_TOP
         top += self.text(title, _MARGIN, top, size=15, bold=True) + 5
         if description:
             width = _WIDTH
@@ -356,7 +339,7 @@ class _PeriodReport:
                 label_x = _MARGIN + _WIDTH - label_width
                 linked_label = Paragraph(f'<link href="{escape(url, quote=True)}"><u>{escape(label)}</u></link>',
                                          ParagraphStyle("KeywordLink", fontName=_BOLD, fontSize=9,
-                                                        leading=11.07, textColor=_TEAL))
+                                                        leading=11.07, textColor=_NAVY))
                 linked_label.wrap(label_width, _PAGE_HEIGHT)
                 linked_label.drawOn(self.canvas, label_x, _PAGE_HEIGHT - top - linked_label.height)
                 width -= label_width + _GAP
@@ -370,73 +353,95 @@ class _PeriodReport:
                 self.draw_table(parts[0], _MARGIN, top, _WIDTH)
                 table = parts[1]
             self.page(*self.section)
-            top = 176
+            top = _BODY_TOP
             if not parts and not table.split(_WIDTH, _BOTTOM - top):
                 raise ValueError(f"Report table cannot fit on a page: {title}")
         return self.draw_table(table, _MARGIN, top, _WIDTH) + 18
 
     def cover(self, improvements, declines, plans, audits):
         self.page()
-        self.box(_MARGIN, 82, _WIDTH, 207, _NAVY, radius=18)
-        self.box(53, 107, 4, 24, _AQUA, radius=2)
-        self.text(self.period_label.upper(), 69, 112, size=9.5, bold=True, color=_AQUA)
-        self.text(self.report_title, 60, 157, _WIDTH - 48, size=35, bold=True, color=white)
-        client_label = " / ".join(filter(None, (self.client_name, self.site)))
-        title = self.paragraph(client_label, size=12, bold=True, color=white)
-        _, label_height = title.wrap(_WIDTH - 50, _PAGE_HEIGHT)
-        label_top = min(235, 253 - label_height)
-        title.drawOn(self.canvas, 61, _PAGE_HEIGHT - label_top - label_height)
-        span = _range(self.start, self.end)
+        inset = _MARGIN + 25
+        content_width = _WIDTH - 50
+        self.box(_MARGIN, 55, _WIDTH, 126, _NAVY, radius=10)
+        self.box(_MARGIN + 16, 79, 2.5, 29, _ORANGE, radius=1)
+        self.text(self.report_title, inset, 75, content_width, size=31, bold=True, color=white)
+        self.text("Performance overview and key insights for your website.", inset, 115,
+                  content_width, size=9.5, color=white)
+        website = self.site or self.client_name
+        if self.site and self.client_name.casefold() != self.site.casefold():
+            website = f"{self.client_name} / {self.site}"
+        website = f"Website: {website[:125]}" + ("..." if len(website) > 125 else "")
+        website_width = content_width * 0.46
+        website_label = self.paragraph(website, size=9, color=white)
+        _, website_height = website_label.wrap(website_width, _PAGE_HEIGHT)
+        while website_height > 3 * website_label.style.leading:
+            website = website[:-5].rstrip() + "..."
+            website_label = self.paragraph(website, size=9, color=white)
+            _, website_height = website_label.wrap(website_width, _PAGE_HEIGHT)
+        website_label.drawOn(self.canvas, inset, _PAGE_HEIGHT - 140 - website_height)
+        dates_x = inset + content_width * 0.48
+        self.text(f"Reporting period: {_range(self.start, self.end)}", dates_x, 140,
+                  content_width * 0.52, size=9, color=white)
         if self.show_comparison and self.previous_start and self.previous_end:
-            span += f"  /  Compared with {_range(self.previous_start, self.previous_end)}"
-        self.text(span, 61, 262, _WIDTH - 50, size=9.2, color=HexColor("#CCE1EA"))
+            self.text(f"Compared with {_range(self.previous_start, self.previous_end)}", dates_x, 155,
+                      content_width * 0.52, size=8, color=white)
 
+        self.text("Key Metrics Overview", _MARGIN, 203, size=14, bold=True)
         featured = ("gsc_impressions", "gsc_clicks", "gsc_ctr")
         for i, key in enumerate(featured):
             x = _MARGIN + i * (_THIRD + _GAP)
-            self.box(x, 307, _THIRD, 103, border=True)
-            self.text(_MEASURES[key], x + 12, 319, _THIRD - 24, size=9, bold=True, color=_MUTED)
-            value = _metric(key, self.kpis.get(key, {}).get("value"))
-            value_width = stringWidth(value, _BOLD, 24)
-            value_size = 24 * min(1, (_THIRD - 24) / max(value_width, 1))
-            self.text(value, x + 12, 335, _THIRD - 24, size=value_size, bold=True, color=_NAVY)
-            series = self.series("gsc_daily", key.removeprefix("gsc_"))
-            values = [value for _, value in series if _number(value)]
-            if values and value_width < _THIRD - 82:
-                self.canvas.setStrokeColor(_TEAL)
-                self.canvas.setLineWidth(0.9)
-                self.canvas.lines([(x + _THIRD - 67 + 52 * j / max(len(values) - 1, 1),
-                                    _PAGE_HEIGHT - 370 + 18 * value / max(max(values), 1),
-                                    x + _THIRD - 67 + 52 * (j + 1) / max(len(values) - 1, 1),
-                                    _PAGE_HEIGHT - 370 + 18 * next_value / max(max(values), 1))
-                                   for j, (value, next_value) in enumerate(zip(values, values[1:]))])
-            if self.show_comparison:
-                label, color = _change(self.kpis.get(key, {}))
-                tag_width = stringWidth(label, _BOLD, 8) + 14
-                self.box(x + 12, 382, tag_width, 16, _NOTE if color == _SLATE_BLUE else _GREEN)
-                self.text(label, x + 19, 385, tag_width, size=8, bold=True, color=color)
+            kpi = self.kpis.get(key, {})
+            self.box(x, 230, _THIRD, 65, _METRIC_TINTS[i], border=True)
+            self.text(_MEASURES[key], x + 11, 241, _THIRD - 22, size=8.5)
+            value = _metric(key, kpi.get("value"))
+            label, color = _change(kpi)
+            label_width = (stringWidth(label, _FONT, 7.6) + 7
+                           if self.show_comparison and label != _MISSING else 0)
+            value_width = _THIRD - 22 - label_width
+            size = 22 * min(1, value_width / max(stringWidth(value, _BOLD, 22), 1))
+            self.text(value, x + 11, 258, value_width, size=size, bold=True)
+            if label_width:
+                self.text(label, x + _THIRD - label_width - 9, 267, label_width, size=7.6, color=color)
 
-        self.text(f"Whole {self.period_unit} in 30 seconds", _MARGIN, 433, size=15, bold=True)
-        top = 461
         summary = self.period_summary(plans, audits)
         if improvements or declines:
             summary += (("Period changes", f"{len(improvements)} metrics improved and {len(declines)} declined."),)
-        for title, detail in summary:
-            self.text(title, _MARGIN, top, 116, size=9.5, bold=True, color=_TEAL)
-            snippet = detail if len(detail) <= 200 else detail[:197] + "..."
-            top += max(13, self.text(snippet, _MARGIN + 120, top, _WIDTH - 120, color=_MUTED)) + 8
-        featured_signals = improvements[:3]
+        label_width = 118
+        detail_x = _MARGIN + label_width + 15
+        detail_width = _WIDTH - label_width - 23
+        summary_rows = [(title, self.paragraph(detail if len(detail) <= 200 else detail[:197] + "...", size=8.8))
+                        for title, detail in summary]
+        row_heights = [max(22, detail.wrap(detail_width, _PAGE_HEIGHT)[1] + 8) for _, detail in summary_rows]
+        self.box(_MARGIN, 313, _WIDTH, 42 + sum(height + 6 for height in row_heights))
+        self.text(f"Whole {self.period_unit} in 30 seconds", _MARGIN + 6, 324, size=14, bold=True)
+        top = 352
+        for (title, detail), height in zip(summary_rows, row_heights):
+            self.box(_MARGIN + 6, top, label_width, 22, _NAVY, radius=1)
+            title_width = stringWidth(title, _BOLD, 8.5)
+            self.text(title, _MARGIN + 6 + (label_width - title_width) / 2, top + 5, label_width,
+                      size=8.5, bold=True, color=white)
+            detail.drawOn(self.canvas, detail_x, _PAGE_HEIGHT - top - 4 - detail.height)
+            top += height + 6
+
+        featured_signals = []
+        for signal in improvements[:3]:
+            detail = Paragraph(f"<b>{escape(signal['title'])}</b> — {escape(_signal_detail(signal))}",
+                               self.paragraph("", size=8.8).style)
+            _, height = detail.wrap(_WIDTH - 28, _PAGE_HEIGHT)
+            if top + 42 + sum(item.height + 10 for item in featured_signals) + height > _BOTTOM:
+                break
+            featured_signals.append(detail)
         if not featured_signals:
             return 0
-        body_height = max(self.paragraph(_signal_detail(signal)).wrap(_THIRD - 24, _PAGE_HEIGHT)[1]
-                          for signal in featured_signals)
-        card_height = max(105, 38 + body_height)
-        if top + 25 + card_height > _BOTTOM:
-            return 0
-        top += self.text("Positive signals", _MARGIN, top + 4, size=15, bold=True) + 14
-        for i, signal in enumerate(featured_signals):
-            self.note(signal["title"], _signal_detail(signal), _MARGIN + i * (_THIRD + _GAP), top,
-                      _THIRD, minimum=card_height, color=_INSIGHT_GREEN, text_color=white)
+        top += 15
+        self.box(_MARGIN, top, _WIDTH, 28, _NAVY, radius=1)
+        self.text("Positive signals", _MARGIN + 10, top + 6, size=13, bold=True, color=white)
+        top += 39
+        for detail in featured_signals:
+            self.canvas.setFillColor(_NAVY)
+            self.canvas.circle(_MARGIN + 12, _PAGE_HEIGHT - top - 5, 1.8, fill=1, stroke=0)
+            detail.drawOn(self.canvas, _MARGIN + 22, _PAGE_HEIGHT - top - detail.height)
+            top += detail.height + 10
         return len(featured_signals)
 
     def period_summary(self, plans, audits):
@@ -484,7 +489,7 @@ class _PeriodReport:
         summary.append(("Daily source data", f"{gsc_days} Search Console rows and {ga4_days} GA4 rows in the appendix."))
         return tuple(summary)
 
-    def performance(self):
+    def performance(self, signals):
         if self.weekly:
             title = "Weekly performance"
         else:
@@ -507,7 +512,7 @@ class _PeriodReport:
             rows.append(row)
         rows.append(["Organic Search sessions"] + [_MISSING] * (len(labels) - 1))
         table = self.table(labels, rows, _WIDTH, weights=[2.2, 1, 1, 1.4][:len(labels)])
-        top = self.draw_table(table, _MARGIN, 177, _WIDTH) + 12
+        top = self.draw_table(table, _MARGIN, _BODY_TOP, _WIDTH) + 12
         top += self.text("GA4 metrics cover all channels. Organic Search sessions are unavailable in the stored summary.",
                          _MARGIN, top, size=8.5, color=_MUTED) + 12
         clicks = self.series("gsc_daily", "clicks")
@@ -521,74 +526,67 @@ class _PeriodReport:
                         group = offset // 7
                         weeks[group] = weeks.get(group, 0) + value
         # Keep long custom ranges readable while retaining their full daily breakdown in the appendix.
-        search_height = 175 if self.compact_weekly else 209
+        search_height = 175
+        self.box(_MARGIN, top, _WIDTH, search_height, border=True)
         if self.weekly or len(weeks) > 7:
             self.chart("Daily search clicks", clicks,
-                       _MARGIN, top, _HALF, search_height, subtitle=self.period_label)
+                       _MARGIN, top, _HALF, search_height, panel=False)
         else:
             days = (self.end - self.start).days + 1 if self.start and self.end else 31
             weekly = [(f"{7 * i + 1}-{min(7 * i + 7, days)}", value) for i, value in sorted(weeks.items())]
-            self.chart("Clicks by reporting week", weekly, _MARGIN, top, _HALF, 209,
-                       bars=True, subtitle=self.period_label)
+            self.chart("Clicks by reporting week", weekly, _MARGIN, top, _HALF, search_height,
+                       panel=False)
         previous = self.kpis.get("gsc_impressions", {}).get("previous_value")
         reference = None
         if self.show_comparison and _number(previous) and self.previous_start and self.previous_end:
             reference = previous / max(1, (self.previous_end - self.previous_start).days + 1)
         self.chart("Daily search impressions", self.series("gsc_daily", "impressions"),
-                   _MARGIN + _HALF + _GAP, top, _HALF, search_height, subtitle=self.period_label, reference=reference)
+                   _MARGIN + _HALF + _GAP, top, _HALF, search_height, color=_ORANGE,
+                   reference=reference, panel=False)
         if self.compact_weekly:
             self.ga4_charts(top + search_height + _GAP)
         if not self.show_comparison:
             return
-        top += 221
-        for i, (key, context, change_context) in enumerate((
-            ("gsc_ctr", "This shows the share of Google Search impressions that turned into clicks.",
-             "A {} share of Google Search impressions turned into clicks."),
-            ("gsc_position", "A lower number means the site's top result appeared closer to the top of Google Search.",
-             "The site's top result appeared {} on the Google Search results page on average."),
+        top += search_height + 14
+        insight_titles = {signal["title"] for signal in signals}
+        for i, (key, context) in enumerate((
+            ("gsc_ctr", "This shows the share of Google Search impressions that turned into clicks."),
+            ("gsc_position", "A lower number means the site's top result appeared closer to the top of Google Search."),
         )):
             kpi = self.kpis.get(key, {})
             current = _metric(key, kpi.get("value"))
             previous = _metric(key, kpi.get("previous_value"))
-            if current == _MISSING:
-                detail = "No data is available for this metric in the reporting period."
-            elif previous != _MISSING:
-                value, prior = kpi.get("value"), kpi.get("previous_value")
-                if current != previous and _number(value) and _number(prior):
-                    declined = value < prior if key == "gsc_ctr" else value > prior
-                    if declined:
-                        context = f"Next step: {DECLINE_NEXT_STEPS[key]}"
-                    else:
-                        context = change_context.format("larger" if key == "gsc_ctr" else "higher")
-                detail = f"{current} this period, compared with {previous} last period. {context}"
-            else:
-                detail = f"{current} this period. {context}"
-            self.note(_MEASURES[key], detail, _MARGIN + i * (_HALF + _GAP), top, _HALF, minimum=80)
+            metric = _MEASURES[key]
+            if current == _MISSING or metric in insight_titles:
+                continue
+            detail = (f"{current} this period, compared with {previous} last period. {context}"
+                      if previous != _MISSING else f"{current} this period. {context}")
+            top = self.note(metric, detail, _MARGIN, top, color=_PAPER,
+                            accent=(_NAVY, _ORANGE)[i]) + 5
 
     def audience(self):
         self.page("AUDIENCE", "Traffic and engagement",
                   "See how visitors first found the website and how activity changed during the reporting period.")
-        self.text("Where visitors first came from", _MARGIN, 178, size=15, bold=True)
-        self.text("GA4 first-user acquisition channel", _MARGIN, 202, size=9, color=_MUTED)
+        self.text("Where visitors first came from", _MARGIN, _BODY_TOP, size=13, bold=True)
+        self.text("GA4 first-user acquisition channel", _MARGIN, _BODY_TOP + 19, size=8.5, color=_MUTED)
         channels = sorted(((name, value) for name, value in (self.dashboard.get("visitor_channels") or {}).items()
                            if _number(value) and value > 0), key=lambda pair: (-pair[1], pair[0]))
         if len(channels) > 6:
             channels = channels[:5] + [("Remaining channels", sum(value for _, value in channels[5:]))]
         channel_height = 186 if channels else 48
-        self.box(_MARGIN, 223, _WIDTH, channel_height, border=True)
+        channel_top = _BODY_TOP + 36
+        self.box(_MARGIN, channel_top, _WIDTH, channel_height, border=True)
         if channels:
             total = sum(value for _, value in channels)
             start = 90
-            palette = (_TEAL, _BLUE, HexColor("#A87223"), HexColor("#8462A3"),
-                       HexColor("#528391"), _MUTED)
-            cx, cy = 125, _PAGE_HEIGHT - 312
+            cx, cy = _MARGIN + 85, _PAGE_HEIGHT - channel_top - 92
             for i, (name, value) in enumerate(channels):
                 arc = -360 * value / total
-                self.canvas.setFillColor(palette[i])
+                self.canvas.setFillColor(_CHANNEL_COLORS[i])
                 self.canvas.wedge(cx - 61, cy - 61, cx + 61, cy + 61, start, arc, stroke=0, fill=1)
                 start += arc
-                y = 242 + 21 * i
-                self.box(217, y + 3, 8, 8, palette[i], radius=2)
+                y = channel_top + 22 + 23 * i
+                self.box(217, y + 3, 8, 8, _CHANNEL_COLORS[i], radius=1)
                 self.text(name, 232, y, 170, size=9, bold=True)
                 self.canvas.setFillColor(_MUTED)
                 self.canvas.setFont(_FONT, 9)
@@ -605,25 +603,29 @@ class _PeriodReport:
             leader, users = channels[0]
             note = f"{leader} was the largest first-user channel, with {report_number(users)} of {report_number(total)} users."
         else:
-            self.text("No stored first-user channel data for this period.", 50, 240, color=_MUTED)
+            self.text("No stored first-user channel data for this period.", _MARGIN + 12, channel_top + 17, color=_MUTED)
             note = "GA4 channel detail is unavailable. Search Console separately measures clicks from Google Search."
-        top = 235 + channel_height
+        top = channel_top + channel_height + 13
         if self.show_comparison:
-            top = self.note("What this means", note, _MARGIN, top) + 12
+            top = self.note("What this means", note, _MARGIN, top, color=_NAVY, text_color=white, accent=_ORANGE) + 12
+        if not self.compact_weekly:
+            self.ga4_charts(top)
+            top += 151
         right = _MARGIN + _HALF + _GAP
         engagement_end = self.note("Visitor engagement", "Engagement rate, average engagement time, and pages per session are unavailable.",
-                                   _MARGIN, top, _HALF, color=white)
+                                   _MARGIN, top, _HALF, color=_PAPER)
         visitors_end = self.note("Who visits", "Device split, top locations, and new vs. returning users are unavailable.",
-                                 right, top, _HALF, color=white)
+                                 right, top, _HALF, color=_PAPER)
         top = max(engagement_end, visitors_end) + 12
         if self.compact_weekly:
             return top + 8
-        self.ga4_charts(top)
 
     def ga4_charts(self, top):
-        self.chart("Daily GA4 users", self.series("ga4_daily", "totalUsers"), _MARGIN, top, _HALF, 139, dots=True)
+        self.box(_MARGIN, top, _WIDTH, 139, border=True)
+        self.chart("Daily GA4 users", self.series("ga4_daily", "totalUsers"), _MARGIN, top, _HALF, 139,
+                   panel=False)
         self.chart("Daily GA4 page views", self.series("ga4_daily", "screenPageViews"),
-                   _MARGIN + _HALF + _GAP, top, _HALF, 139, color=_BLUE, dots=True)
+                   _MARGIN + _HALF + _GAP, top, _HALF, 139, color=_ORANGE, panel=False)
 
     def rankings(self, top):
         page_table = self.data_table("top_pages", _WIDTH)
@@ -655,7 +657,7 @@ class _PeriodReport:
             top += self.text(subtitle, _MARGIN, top, color=_MUTED) + _GAP
         else:
             self.page(*section)
-            top = 176
+            top = _BODY_TOP
         if page_table is not None or not self.weekly:
             top = self.table_section("Top performing pages", page_table, top, "Selected pages, ordered by clicks.")
         pages = self.tables.get("top_pages", {}).get("rows", [])
@@ -663,13 +665,14 @@ class _PeriodReport:
             best = max(pages, key=lambda row: row.get("impressions") or 0)
             if top > 690:
                 self.page(*self.section)
-                top = 176
+                top = _BODY_TOP
             page = str(best.get("page") or "The highest-visibility page")
             if len(page) > 225:
                 page = page[:222] + "..."
             detail = (f"{page} recorded {_metric('impressions', best.get('impressions'))} impressions and "
                       f"{_metric('clicks', best.get('clicks'))} clicks among the pages shown.")
-            top = self.note("Highest-visibility page to review", detail, _MARGIN, top, minimum=57) + 18
+            top = self.note("Highest-visibility page to review", detail, _MARGIN, top, color=_NAVY,
+                            text_color=white, accent=_ORANGE) + 15
         if query_table is not None or not self.weekly:
             top = self.table_section("What people searched", query_table, top,
                                      "Selected Search Console queries from the stored report.")
@@ -701,30 +704,31 @@ class _PeriodReport:
             top += self.text(subtitle, _MARGIN, top, color=_MUTED) + 8
         else:
             self.page("SITE PERFORMANCE", title, subtitle)
-            top = 176
+            top = _BODY_TOP
         for i, (strategy, result) in enumerate(results.items()):
             x = _MARGIN + i * (_HALF + _GAP)
             self.pagespeed_card(x, top, height, strategy.title(), *result)
         return top + height + (16 if self.compact_weekly else 22)
 
     def pagespeed_card(self, x, top, height, title, audit, error):
-        self.box(x, top, _HALF, height, border=True)
-        self.text(title, x + 12, top + 12, _HALF - 24, size=15, bold=True, color=_TEAL)
+        self.box(x, top, _HALF, height, _PAPER, border=True)
+        self.text(title, x + 12, top + 12, _HALF - 24, size=14, bold=True)
         if audit is None:
             self.text(error, x + 12, top + 38, _HALF - 24, color=_MUTED)
             return
         tested_url, timestamp, metrics = audit
         audited_on = _date(timestamp.partition("T")[0])
         label = f"{audited_on:%d %B %Y} / PageSpeed Insights" if audited_on else "PageSpeed Insights"
-        self.text(label, x + 12, top + 38, _HALF - 24, size=8.5, color=_MUTED)
+        self.text(label, x + 12, top + 28, _HALF - 24, size=8.5, color=_MUTED)
         for i, (name, value) in enumerate(metrics):
-            row_top = top + 58 + 25 * i
-            self.line(x + 12, row_top, x + _HALF - 12)
-            self.text(name, x + 12, row_top + 7, _HALF - 82, size=9)
+            row_top = top + 43 + 25 * i
+            self.box(x + 9, row_top, _HALF - 18, 25, _NAVY if i % 2 else white, radius=0)
+            color = white if i % 2 else _NAVY
+            self.text(name, x + 12, row_top + 7, _HALF - 82, size=8.5, color=color)
             self.canvas.setFont(_BOLD, 9)
-            self.canvas.setFillColor(_TEAL)
+            self.canvas.setFillColor(color)
             self.canvas.drawRightString(x + _HALF - 12, _PAGE_HEIGHT - row_top - 15, value)
-        self.text(tested_url, x + 12, top + 158, _HALF - 24, size=7.5, color=_MUTED)
+        self.text(tested_url, x + 12, top + 155, _HALF - 24, size=7.5, color=_MUTED)
 
     def planning(self, plans, top):
         if not plans:
@@ -732,24 +736,25 @@ class _PeriodReport:
         title = f"Next {self.period_unit.title()} Plan"
         subtitle = f"Priorities and planned SEO activities after {self.period_label}."
         checklist = f"Next {self.period_unit} checklist"
-        first_part = next(plan_parts(self.paragraph(plans[0], size=9.8, bold=True), _WIDTH - 51))
+        first_part = next(plan_parts(self.paragraph(plans[0], size=9.8, bold=True, color=white), _WIDTH - 51))
         first_height = first_part.wrap(_WIDTH - 51, _PAGE_HEIGHT)[1]
         if top + 44 + max(35, first_height + 20) > _BOTTOM:
             self.page("PLANNING", title, subtitle)
-            top = 176
+            top = _BODY_TOP
         else:
             top += self.text(title, _MARGIN, top, size=15, bold=True) + 5
         top += self.text(checklist, _MARGIN, top, size=9, color=_MUTED) + 9
         for plan in plans:
-            paragraph = self.paragraph(plan, size=9.8, bold=True)
+            paragraph = self.paragraph(plan, size=9.8, bold=True, color=white)
             for part in plan_parts(paragraph, _WIDTH - 51):
                 _, text_height = part.wrap(_WIDTH - 51, _PAGE_HEIGHT)
                 height = max(35, text_height + 20)
                 if top + height > _BOTTOM:
                     self.page("PLANNING", title, subtitle)
-                    top = 178
-                self.box(_MARGIN, top, _WIDTH, height, border=True)
-                self.canvas.setStrokeColor(_TEAL)
+                    top = _BODY_TOP
+                self.box(_MARGIN, top, _WIDTH, height, _NAVY, radius=2)
+                self.box(_MARGIN, top, 2, height, _ORANGE, radius=1)
+                self.canvas.setStrokeColor(white)
                 self.canvas.roundRect(_MARGIN + 12, _PAGE_HEIGHT - top - 24, 10, 10, 2, fill=0, stroke=1)
                 part.drawOn(self.canvas, _MARGIN + 32, _PAGE_HEIGHT - top - 13 - text_height)
                 top += height + 7
@@ -770,11 +775,16 @@ class _PeriodReport:
             top += self.text(subtitle, _MARGIN, top, color=_MUTED) + 12
         else:
             self.page("APPENDIX", title, subtitle)
-            top = 176
+            top = _BODY_TOP
+        first_page = True
         while True:
             remaining = []
             ends = []
             for (source, table), x in zip(sections, (_MARGIN, right)):
+                if table is None and not first_page:
+                    remaining.append((source, None))
+                    ends.append(top)
+                    continue
                 self.text(source, x, top, _HALF, size=12, bold=True)
                 table_space = min(508, _BOTTOM - top - 22)
                 if table is not None and table.wrap(_HALF, table_space)[1] > table_space:
@@ -790,17 +800,18 @@ class _PeriodReport:
                 break
             sections = remaining
             self.page(*self.section)
-            top = 176
+            top = _BODY_TOP
+            first_page = False
         top = max(ends)
         if sessions:
             chart_top = ends[1] + 12
             chart_height = min(120, _BOTTOM - chart_top - 52)
             if chart_height < 80:
                 self.page(*self.section)
-                self.chart("Daily GA4 sessions", sessions, _MARGIN, 176, _WIDTH, 160, dots=True)
-                top = 336
+                self.chart("Daily GA4 sessions", sessions, _MARGIN, _BODY_TOP, _WIDTH, 160, color=_ORANGE)
+                top = _BODY_TOP + 160
             else:
-                self.chart("Daily GA4 sessions", sessions, right, chart_top, _HALF, chart_height, dots=True)
+                self.chart("Daily GA4 sessions", sessions, right, chart_top, _HALF, chart_height, color=_ORANGE)
                 top = max(top, chart_top + chart_height)
         top += 12
         top += self.text("A dash indicates unavailable data. Counts are shown as reported by each source.",
@@ -815,21 +826,22 @@ class _PeriodReport:
         if not improvements and not declines:
             return
         self.page("PERFORMANCE", "Performance insights", "Verified changes and recommended next steps for the website.")
-        top = 176
-        for heading, signals, color in (("Improvement opportunities", declines, _SLATE_BLUE),
-                                        ("Positive signals", improvements, _INSIGHT_GREEN)):
+        top = _BODY_TOP
+        for heading, signals, color in (("Improvement opportunities", declines, white),
+                                        ("Positive signals", improvements, _NAVY)):
             if not signals:
                 continue
             if top + 107 > _BOTTOM:
                 self.page(*self.section)
-                top = 176
+                top = _BODY_TOP
             top += self.text(heading, _MARGIN, top, size=15, bold=True) + 10
             for signal in signals:
                 if top + 80 > _BOTTOM:
                     self.page(*self.section)
-                    top = 176
+                    top = _BODY_TOP
                 top = self.note(signal["title"], _signal_detail(signal), _MARGIN, top,
-                                color=color, text_color=white) + 12
+                                color=color, text_color=white if color == _NAVY else None,
+                                accent=_ORANGE if color == _NAVY else _NAVY) + 10
 
 
 def plan_parts(paragraph, width):
@@ -863,7 +875,7 @@ def generate_analytics_pdf(
     declines = [signal for signal in signals if signal["direction"] == "down"]
     audits = report.page_speed_audits(google_cloud_console_key)
     shown = report.cover(improvements, declines, plans, audits)
-    report.performance()
+    report.performance(signals)
     report.change_insights(improvements[shown:], declines)
     audience_end = report.audience()
     rankings_end = report.rankings(audience_end)

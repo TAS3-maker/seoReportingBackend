@@ -51,10 +51,13 @@ class ReportsRouteTests(unittest.TestCase):
             "charts": {"gsc_daily": {
                 "labels": ["2026-10-01"], "datasets": [{"label": "impressions", "data": [121]}],
             }},
-            "tables": {"google_sheets": {
-                "columns": ["Keyword", "Position", "Previous Position"],
-                "rows": [{"Keyword": "Priority term", "Position": 3, "Previous Position": 5}],
-            }},
+            "tables": {
+                "google_sheets": {
+                    "columns": ["Keyword", "Position", "Previous Position"],
+                    "rows": [{"Keyword": "Priority term", "Position": 3, "Previous Position": 5}],
+                },
+                "gsc_daily": {"columns": ["date", "ctr_percent"], "rows": [{"date": "2026-10-01", "ctr_percent": 1.57}]},
+            },
         }
         openai_request.return_value.json.return_value = {"output": [{"content": [{
             "type": "output_text",
@@ -76,7 +79,9 @@ class ReportsRouteTests(unittest.TestCase):
         self.assertIn(b"Priority term", compared)
         self.assertIn(b"Priority term", current)
         self.assertIn(b"Declined from 8.26% to 2.30%", compared)
-        self.assertIn(b"Next step: Review titles and descriptions", compared)
+        self.assertEqual(compared.count(b"Next step: Review titles and descriptions"), 1)
+        self.assertIn(b"1.57%", compared)
+        self.assertIn(b"1.57%", current)
         self.assertNotIn(b"Unsupported cause inserted here", compared)
         openai_request.assert_called_once()
         self.assertEqual(list(json.loads(openai_request.call_args.kwargs["json"]["input"])), ["gsc_clicks"])
